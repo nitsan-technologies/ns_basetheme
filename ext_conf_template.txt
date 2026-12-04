@@ -1,14 +1,14 @@
-# cat=basic; type=boolean; label=Enable to use Mask and Flexform-based Elements
+# cat=basic; type=boolean; label=Enable Mask/FlexForm elements: When Mask is loaded, FlexForm-based custom elements are registered only if this is enabled. Without Mask, FlexForm elements stay available (default).
 enable_mask_flexform = 0
 
-# cat=minify; type=boolean; label=Compress CSS (AssetCollector): Minify CSS registered via AssetCollector. Default off — does not change FE until enabled.
+# cat=Minify; type=boolean; label=Compress CSS (AssetCollector): Minify CSS registered via AssetCollector. Requires matthiasmullie/minify. Default off.
 assetCollector.compressCss = 0
 
-# cat=minify; type=boolean; label=Compress inline CSS (AssetCollector)
+# cat=Minify; type=boolean; label=Compress inline CSS (AssetCollector)
 assetCollector.compressInlineCss = 0
 
-# cat=minify; type=boolean; label=Compress JS (AssetCollector): Minify JS registered via AssetCollector. Default off — does not change FE until enabled.
+# cat=Minify; type=boolean; label=Compress JS (AssetCollector): Minify JS registered via AssetCollector. Requires matthiasmullie/minify. Default off.
 assetCollector.compressJs = 0
 
-# cat=minify; type=boolean; label=Compress inline JS (AssetCollector)
+# cat=Minify; type=boolean; label=Compress inline JS (AssetCollector)
 assetCollector.compressInlineJs = 0

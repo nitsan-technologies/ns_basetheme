@@ -234,53 +234,51 @@ ajaxData {
     }
 [global]
 
-###############################
-### Enable seo title sufix ###
-###############################
+#########################################
+### Page title prefix and/or suffix #####
+#########################################
 
-["{$ns_basetheme.website.settings.seo_title_sufix}"]
-    config.noPageTitle =  2
+["{$ns_basetheme.website.settings.seo_title_prefix}" || "{$ns_basetheme.website.settings.seo_title_sufix}"]
+    config.noPageTitle = 2
     page {
         headerData.5 = COA
         headerData.5 {
+            10 = TEXT
+            10.value = {$ns_basetheme.website.settings.seo_title_prefix}
+            10.required = 1
+            10.noTrimWrap = || - |
             20 = TEXT
-            20.value.field = title
+            20.field = title
             30 = TEXT
             30.value = {$ns_basetheme.website.settings.seo_title_sufix}
-            30.value.stdWrap.noTrimWrap = |  -  ||
-            stdWrap.noTrimWrap = |<title>|</title>|
-        }
-    }
-[global]
-
-###############################
-### Enable seo title prefix ###
-###############################
-
-["{$ns_basetheme.website.settings.seo_title_prefix}"]
-    config.noPageTitle =  2
-    page {
-        headerData.5 >
-        headerData.5 = COA
-        headerData.5 {
-            20 = TEXT
-            20.value = {$ns_basetheme.website.settings.seo_title_prefix}
-            30 = TEXT
-            30.value.field = title
-            30.value.stdWrap.noTrimWrap = |  -  ||
-            stdWrap.noTrimWrap = |<title>|</title>|
+            30.required = 1
+            30.noTrimWrap = | - ||
+            stdWrap.wrap = <title>|</title>
         }
     }
 [global]
 
 ####################################
-### Disable Responsive Behaviour ###
+### Custom CSS (only if set) #######
 ####################################
 
+["{$ns_basetheme.website.settings.integration_custom_css}"]
 page.headerData {
     9902 = TEXT
     9902.value = <style>{$ns_basetheme.website.settings.integration_custom_css}</style>
 }
+[global]
+
+#########################################################
+### Opt out of ns_basetheme Bootstrap (child themes) ####
+#########################################################
+
+["{$ns_basetheme.website.settings.load_bootstrap}" == 0 || "{$ns_basetheme.website.settings.load_bootstrap}" == false]
+page {
+    includeCSS.10 >
+    includeJSFooter.20 >
+}
+[global]
 
 ###################
 ### <head> Code ###
@@ -346,7 +344,7 @@ page.headerData {
 
 
 
-["{$ns_basetheme.website.settings.googleanalyticsstatus}" == 0 && "{$ns_basetheme.website.settings.googleanalyticstype}" == 'GAv3']
+["{$ns_basetheme.website.settings.googleanalyticsstatus}" != 1 && "{$ns_basetheme.website.settings.googleanalyticsstatus}" != true && "{$ns_basetheme.website.settings.googleanalyticstype}" == 'GAv3' && "{$ns_basetheme.website.settings.googleanalytics}"]
 page {
     headerData {
         987 >
@@ -368,7 +366,7 @@ page {
 }
 [global]
 
-["{$ns_basetheme.website.settings.googleanalyticsstatus}" == 0 && "{$ns_basetheme.website.settings.googleanalyticstype}" == 'GAv4']
+["{$ns_basetheme.website.settings.googleanalyticsstatus}" != 1 && "{$ns_basetheme.website.settings.googleanalyticsstatus}" != true && "{$ns_basetheme.website.settings.googleanalyticstype}" == 'GAv4' && "{$ns_basetheme.website.settings.googleanalytics}"]
 page {
     headerData {
         987 >

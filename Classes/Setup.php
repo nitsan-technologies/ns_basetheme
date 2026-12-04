@@ -6,9 +6,12 @@ namespace NITSAN\NsBasetheme;
 
 use NITSAN\NsLicense\Service\LicenseService;
 use Psr\Log\LoggerInterface;
+use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Log\LogManager;
 use TYPO3\CMS\Core\Package\PackageManager;
+use TYPO3\CMS\Core\Site\Entity\Site;
+use TYPO3\CMS\Core\Site\SiteSettingsService;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 /**
@@ -106,5 +109,23 @@ class Setup
         }
 
         $this->logger->info('Site configuration successfully imported.');
+    }
+}
+
+/**
+ * Flushes the pages cache group after Theme Option / site settings writes.
+ * Kept in Setup.php (no extra class file). Constructor must match Core so
+ * Objects XCLASS / makeInstanceForDi keep working.
+ */
+readonly class CachingSiteSettingsService extends SiteSettingsService
+{
+    public function writeSettings(Site $site, array $settings): void
+    {
+        parent::writeSettings($site, $settings);
+        try {
+            GeneralUtility::makeInstance(CacheManager::class)->flushCachesInGroup('pages');
+        } catch (\Throwable) {
+            // Cache may be unavailable during early bootstrap / install tool.
+        }
     }
 }

@@ -6,8 +6,8 @@ plugin {
     ns_basetheme {
         settings {
             logo = {$ns_basetheme.website.settings.logo}
-            rootpage = {$ns_basetheme.website.settings.root}
-            copyright = {$copyright}
+            rootpage = {$ns_basetheme.website.settings.rootpage}
+            copyright = {$ns_basetheme.website.settings.copyright}
             seo_twitter_link = {$ns_basetheme.website.settings.seo_twitter_link}
             seo_facebook_link = {$ns_basetheme.website.settings.seo_facebook_link}
             seo_linkedin_link = {$ns_basetheme.website.settings.seo_linkedin_link}
@@ -20,6 +20,26 @@ page {
     // Setup favion
     shortcutIcon = {$ns_basetheme.website.settings.favicon}
 }
+
+#########################################################
+### Opt out of ns_basetheme Bootstrap (child themes) ####
+#########################################################
+
+# Default remains loaded via TypoScript/Page when that stack is used.
+# Site Sets sites that need Bootstrap from basetheme keep load_bootstrap=true (default).
+["{$ns_basetheme.website.settings.load_bootstrap}" == 1 || "{$ns_basetheme.website.settings.load_bootstrap}" == true]
+page {
+    includeCSS.10 = EXT:ns_basetheme/Resources/Public/Vendor/bootstrap/css/bootstrap.min.css
+    includeJSFooter.20 = EXT:ns_basetheme/Resources/Public/Vendor/bootstrap/js/bootstrap.bundle.min.js
+}
+[global]
+
+["{$ns_basetheme.website.settings.load_bootstrap}" == 0 || "{$ns_basetheme.website.settings.load_bootstrap}" == false]
+page {
+    includeCSS.10 >
+    includeJSFooter.20 >
+}
+[global]
 
 #########################
 ### GLOBAL LIB OBJECT ###
@@ -142,53 +162,40 @@ ajaxData {
     }
 [global]
 
-###############################
-### Enable seo title sufix ###
-###############################
+#########################################
+### Page title prefix and/or suffix #####
+#########################################
 
-["{$ns_basetheme.website.settings.seo_title_sufix}"]
-    config.noPageTitle =  2
+["{$ns_basetheme.website.settings.seo_title_prefix}" || "{$ns_basetheme.website.settings.seo_title_sufix}"]
+    config.noPageTitle = 2
     page {
         headerData.5 = COA
         headerData.5 {
+            10 = TEXT
+            10.value = {$ns_basetheme.website.settings.seo_title_prefix}
+            10.required = 1
+            10.noTrimWrap = || - |
             20 = TEXT
-            20.value.field = title
+            20.field = title
             30 = TEXT
             30.value = {$ns_basetheme.website.settings.seo_title_sufix}
-            30.value.stdWrap.noTrimWrap = |  -  ||
-            stdWrap.noTrimWrap = |<title>|</title>|
-        }
-    }
-[global]
-
-###############################
-### Enable seo title prefix ###
-###############################
-
-["{$ns_basetheme.website.settings.seo_title_prefix}"]
-    config.noPageTitle =  2
-    page {
-        headerData.5 >
-        headerData.5 = COA
-        headerData.5 {
-            20 = TEXT
-            20.value = {$ns_basetheme.website.settings.seo_title_prefix}
-            30 = TEXT
-            30.value.field = title
-            30.value.stdWrap.noTrimWrap = |  -  ||
-            stdWrap.noTrimWrap = |<title>|</title>|
+            30.required = 1
+            30.noTrimWrap = | - ||
+            stdWrap.wrap = <title>|</title>
         }
     }
 [global]
 
 ####################################
-### Disable Responsive Behaviour ###
+### Custom CSS (only if set) #######
 ####################################
 
+["{$ns_basetheme.website.settings.integration_custom_css}"]
 page.headerData {
     9902 = TEXT
     9902.value = <style>{$ns_basetheme.website.settings.integration_custom_css}</style>
 }
+[global]
 
 ###################
 ### <head> Code ###
@@ -254,7 +261,7 @@ page.headerData {
 
 
 
-["{$ns_basetheme.website.settings.googleanalyticsstatus}" == false && "{$ns_basetheme.website.settings.googleanalyticstype}" == 'GAv3']
+["{$ns_basetheme.website.settings.googleanalyticsstatus}" == false && "{$ns_basetheme.website.settings.googleanalyticstype}" == 'GAv3' && "{$ns_basetheme.website.settings.googleanalytics}"]
 page {
     headerData {
         987 >
@@ -276,7 +283,7 @@ page {
 }
 [global]
 
-["{$ns_basetheme.website.settings.googleanalyticsstatus}" == false && "{$ns_basetheme.website.settings.googleanalyticstype}" == 'GAv4']
+["{$ns_basetheme.website.settings.googleanalyticsstatus}" == false && "{$ns_basetheme.website.settings.googleanalyticstype}" == 'GAv4' && "{$ns_basetheme.website.settings.googleanalytics}"]
 page {
     headerData {
         987 >
@@ -300,17 +307,16 @@ page {
 module.tx_nsbasetheme.settings.bootAttr = data-bs-
 
 plugin.ns_basetheme.tinysource {
-    enable = {$ns_basetheme.website.tinysource.enable}
+    enable = {$ns_basetheme.website.settings.tinysource.enable}
     body {
-        stripComments = {$ns_basetheme.website.tinysource.stripComments}
-        preventStripOfSearchComment = {$ns_basetheme.website.tinysource.preventStripOfSearchComment}
-        removeTypeInScriptTags = {$ns_basetheme.website.tinysource.removeTypeInScriptTags}
+        stripComments = {$ns_basetheme.website.settings.tinysource.stripComments}
+        removeTypeInScriptTags = {$ns_basetheme.website.settings.tinysource.removeTypeInScriptTags}
     }
     protectCode {
         10 = /(<textarea.*?>.*?<\/textarea>)/is
         20 = /(<pre.*?>.*?<\/pre>)/is
     }
-    oneLineMode = {$ns_basetheme.website.tinysource.oneLineMode}
+    oneLineMode = {$ns_basetheme.website.settings.tinysource.oneLineMode}
 }
 
 ["{$ns_basetheme.website.settings.no_cache}" == true]
@@ -320,5 +326,5 @@ plugin.ns_basetheme.tinysource {
 [global]
 
 # Note: config.compress*/concatenate* were removed in TYPO3 v14 (Breaking #108055).
-# Theme option compress_cssjs is kept for BC in settings/constants but no longer drives Core.
-# Optional minify: Extension Settings assetCollector.* (default off).
+# Theme option compress_cssjs bridges to AssetCollector minify via AssetRendererEventListener
+# when matthiasmullie/minify is installed. Extension Settings assetCollector.* can override per type.

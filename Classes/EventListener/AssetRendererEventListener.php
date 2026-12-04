@@ -11,10 +11,12 @@ namespace NITSAN\NsBasetheme\EventListener;
  *  |     2023-2024 Joel Mai <mai@iwkoeln.de>
  */
 use NITSAN\NsBasetheme\Minifier;
+use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Page\Event\AbstractBeforeAssetRenderingEvent;
 use TYPO3\CMS\Core\Page\Event\BeforeJavaScriptsRenderingEvent;
 use TYPO3\CMS\Core\Page\Event\BeforeStylesheetsRenderingEvent;
+use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 class AssetRendererEventListener
@@ -26,10 +28,9 @@ class AssetRendererEventListener
 
     public function beforeStyleSheetsRendering(BeforeStylesheetsRenderingEvent $event): void
     {
-        $assetCollectorConf = $this->getAssetCollectorConfiguration();
-        if ((!$event->isInline() && (!isset($assetCollectorConf['compressCss']) || !$assetCollectorConf['compressCss'])) ||
-            ($event->isInline() && (!isset($assetCollectorConf['compressInlineCss']) || !$assetCollectorConf['compressInlineCss']))
-        ) {
+        $compressFile = $this->isCompressionEnabled('compressCss');
+        $compressInline = $this->isCompressionEnabled('compressInlineCss');
+        if ((!$event->isInline() && !$compressFile) || ($event->isInline() && !$compressInline)) {
             return;
         }
 
@@ -66,10 +67,9 @@ class AssetRendererEventListener
 
     public function beforeJavaScriptsRendering(BeforeJavaScriptsRenderingEvent $event): void
     {
-        $assetCollectorConf = $this->getAssetCollectorConfiguration();
-        if ((!$event->isInline() && (!isset($assetCollectorConf['compressJs']) || !$assetCollectorConf['compressJs'])) ||
-            ($event->isInline() && (!isset($assetCollectorConf['compressInlineJs']) || !$assetCollectorConf['compressInlineJs']))
-        ) {
+        $compressFile = $this->isCompressionEnabled('compressJs');
+        $compressInline = $this->isCompressionEnabled('compressInlineJs');
+        if ((!$event->isInline() && !$compressFile) || ($event->isInline() && !$compressInline)) {
             return;
         }
 
@@ -133,6 +133,43 @@ class AssetRendererEventListener
             }
         }
         return $assets;
+    }
+
+    /**
+     * Extension Settings assetCollector.* take precedence when enabled.
+     * Theme Option compress_cssjs enables all types when matthiasmullie/minify is available.
+     * Default remains off — no FE change until a toggle is explicitly enabled.
+     */
+    private function isCompressionEnabled(string $assetCollectorKey): bool
+    {
+        $assetCollectorConf = $this->getAssetCollectorConfiguration();
+        if (!empty($assetCollectorConf[$assetCollectorKey])) {
+            return true;
+        }
+
+        if (!$this->isSiteCompressCssJsEnabled()) {
+            return false;
+        }
+
+        return class_exists(\MatthiasMullie\Minify\CSS::class)
+            && class_exists(\MatthiasMullie\Minify\JS::class);
+    }
+
+    private function isSiteCompressCssJsEnabled(): bool
+    {
+        $request = $GLOBALS['TYPO3_REQUEST'] ?? null;
+        if (!$request instanceof ServerRequestInterface) {
+            return false;
+        }
+        $site = $request->getAttribute('site');
+        if (!$site instanceof Site) {
+            return false;
+        }
+        try {
+            return (bool)$site->getSettings()->get('ns_basetheme.website.settings.compress_cssjs', false);
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     private function getAssetCollectorConfiguration(): array

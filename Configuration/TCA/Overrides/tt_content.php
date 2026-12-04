@@ -10,8 +10,23 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 call_user_func(function () {
     $locallang_db = '';
 
+    // Historical enable_mask_flexform behaviour (customElements):
+    // - Without Mask: FlexForm-based custom elements stay available
+    // - With Mask: register FlexForm elements only when the Extension Setting is enabled
+    $registerFlexFormElements = true;
+    if (\TYPO3\CMS\Core\Utility\ExtensionManagementUtility::isLoaded('mask')) {
+        try {
+            $extensionConfiguration = GeneralUtility::makeInstance(
+                \TYPO3\CMS\Core\Configuration\ExtensionConfiguration::class
+            )->get('ns_basetheme');
+            $registerFlexFormElements = (string)($extensionConfiguration['enable_mask_flexform'] ?? '0') === '1';
+        } catch (\Throwable) {
+            $registerFlexFormElements = false;
+        }
+    }
+
     // Let's load all the components
-    if (defined('ALL_COMPONENTS')) {
+    if ($registerFlexFormElements && defined('ALL_COMPONENTS')) {
         // Get Components from ext_localconf.php
         $allComponents = constant('ALL_COMPONENTS');
 

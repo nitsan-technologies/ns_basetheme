@@ -43,10 +43,9 @@ categories:
   Nsbasetheme.settings.integration.custom_integration:
     label: 'Custom Integration'
     parent: Nsbasetheme.settings.integration
-  
+
 
 settings:
-  # Logo
   ns_basetheme.website.settings.logo:
     label: 'Logo'
     category: Nsbasetheme.settings.general.header
@@ -76,15 +75,8 @@ settings:
     type: string
     default: ''
 
-    # Copyright (bare key kept for BC with Sets/setup.typoscript {$copyright})
-  copyright:
-    label: 'Copyright Text'
-    category: Nsbasetheme.settings.general.footer
-    type: string
-    default: 'copyright@2024'
-  # Full constant path used by child-theme TypoScript / Fluid
   ns_basetheme.website.settings.copyright:
-    label: 'Copyright Text (constant)'
+    label: 'Copyright Text'
     category: Nsbasetheme.settings.general.footer
     type: string
     default: 'copyright@2024'
@@ -92,80 +84,81 @@ settings:
     label: 'Back To Top'
     category: Nsbasetheme.settings.general.footer
     type: bool
-    default: 0
+    default: false
 
   ns_basetheme.website.settings.footer_menu:
     label: 'Footer Menu Id'
     category: Nsbasetheme.settings.general.menu
     type: int
-    default: 6
+    default: 0
   ns_basetheme.website.settings.main_menu:
     label: 'Main Menu Id'
     category: Nsbasetheme.settings.general.menu
     type: int
-    default: 11
-  ns_basetheme.website.settings.root:
+    default: 0
+  ns_basetheme.website.settings.rootpage:
     label: 'Root Page Id'
     category: Nsbasetheme.settings.general.menu
     type: int
-    default: 1
-  # Alias used by child-theme TypoScript ({$ns_basetheme.website.settings.rootpage})
-  ns_basetheme.website.settings.rootpage:
-    label: 'Root Page Id (constant)'
-    category: Nsbasetheme.settings.general.menu
-    type: int
-    default: 1
+    default: 0
   ns_basetheme.website.settings.no_cache:
     label: 'Enable/Disable Cache'
     category: Nsbasetheme.settings.general.speed
     type: bool
-    default: 0
+    default: false
   ns_basetheme.website.settings.compress_cssjs:
-    label: 'Compress & Merge CSS/JS (legacy, unused in TYPO3 v14 Core)'
-    description: 'Core config.compress*/concatenate* were removed in v14. Optional minify: Extension Settings assetCollector.* (default off).'
+    label: 'Compress & Minify CSS/JS'
+    description: 'Minifies AssetCollector CSS/JS when matthiasmullie/minify is installed (Composer). No effect if the library is missing. Extension Settings → Minify can override per asset type.'
     category: Nsbasetheme.settings.general.speed
     type: bool
-    default: 0
+    default: false
+  ns_basetheme.website.settings.load_bootstrap:
+    label: 'Load Bootstrap from ns_basetheme'
+    description: 'Disable when the child theme already includes Bootstrap, to avoid loading two versions.'
+    category: Nsbasetheme.settings.general.speed
+    type: bool
+    default: true
   ns_basetheme.website.settings.tinysource.enable:
     label: 'Enable HTML Minified'
     category: Nsbasetheme.settings.general.speed
     type: bool
-    default: 0
+    default: false
   ns_basetheme.website.settings.tinysource.oneLineMode:
     label: 'One Line HTML Minified'
     category: Nsbasetheme.settings.general.speed
     type: bool
-    default: 0
+    default: false
   ns_basetheme.website.settings.tinysource.stripComments:
     label: 'Strip Comments'
     category: Nsbasetheme.settings.general.speed
     type: bool
-    default: 0
+    default: false
   ns_basetheme.website.settings.tinysource.removeTypeInScriptTags:
     label: 'Remove Type from Script'
     category: Nsbasetheme.settings.general.speed
     type: bool
-    default: 0
+    default: false
   ns_basetheme.website.settings.maintenance_mode:
     label: 'Enable Maintenance Mode'
     category: Nsbasetheme.settings.general.maintenance
     type: bool
-    default: 0
+    default: false
   ns_basetheme.website.settings.maintenance_headline:
     label: 'Headline Text'
     category: Nsbasetheme.settings.general.maintenance
     type: string
-    default: 'We&rsquo;ll be back soon!'
+    default: "We'll be back soon!"
   ns_basetheme.website.settings.maintenance_message:
     label: 'Text Message'
     category: Nsbasetheme.settings.general.maintenance
-    type: string
-    default: 'Sorry for the inconvenience but we&rsquo;re performing some maintenance at the moment. If you need to you can always <a href="mailto:#">contact us</a>, otherwise we&rsquo;ll be back online shortly!'
+    type: text
+    default: "Sorry for the inconvenience but we're performing some maintenance at the moment. If you need to you can always <a href=\"mailto:#\">contact us</a>, otherwise we'll be back online shortly!"
   ns_basetheme.website.settings.seo_title_prefix:
     label: 'Page Title Prefix'
     category: Nsbasetheme.settings.seo.seo_settings
     type: string
     default: ''
+  # Key kept as seo_title_sufix for BC with existing settings.yaml / TypoScript
   ns_basetheme.website.settings.seo_title_sufix:
     label: 'Page Title Suffix'
     category: Nsbasetheme.settings.seo.seo_settings
@@ -174,7 +167,7 @@ settings:
   ns_basetheme.website.settings.seo_meta_description:
     label: 'Default Meta Description'
     category: Nsbasetheme.settings.seo.seo_settings
-    type: string
+    type: text
     default: ''
   ns_basetheme.website.settings.seo_meta_keywords:
     label: 'Default Meta Keywords'
@@ -190,15 +183,15 @@ settings:
     label: 'Disable Google Analytics'
     category: Nsbasetheme.settings.seo.google
     type: bool
-    default: 0
+    default: false
   ns_basetheme.website.settings.googleanalyticstype:
     label: 'Google Analytics Type'
     category: Nsbasetheme.settings.seo.google
     type: string
     default: 'GAv3'
     enum:
-      valueA: 'GAv3'
-      valueB: 'GAv4'
+      GAv3: 'Google Analytics v3 (analytics.js)'
+      GAv4: 'Google Analytics v4 (gtag.js)'
   ns_basetheme.website.settings.googleanalytics:
     label: 'Google Analytics ID'
     category: Nsbasetheme.settings.seo.google
@@ -214,14 +207,12 @@ settings:
     category: Nsbasetheme.settings.seo.social
     type: string
     default: 'https://twitter.com/'
-    # SEO Facebook Link
   ns_basetheme.website.settings.seo_facebook_link:
     label: 'SEO Facebook Link'
     category: Nsbasetheme.settings.seo.social
     type: string
     default: ''
 
-  # SEO LinkedIn Link
   ns_basetheme.website.settings.seo_linkedin_link:
     label: 'SEO LinkedIn Link'
     category: Nsbasetheme.settings.seo.social
@@ -231,12 +222,12 @@ settings:
     label: 'Enable Admin Panel'
     category: Nsbasetheme.settings.integration.custom_integration
     type: bool
-    default: 0
+    default: false
   ns_basetheme.website.settings.integration_responsive_layout:
     label: 'Enable Responsive Layout'
     category: Nsbasetheme.settings.integration.custom_integration
     type: bool
-    default: 1
+    default: true
   ns_basetheme.website.settings.integration_custom_css:
     label: 'Custom CSS'
     category: Nsbasetheme.settings.integration.custom_integration
@@ -246,7 +237,7 @@ settings:
     label: 'Enable Header Code'
     category: Nsbasetheme.settings.integration.custom_integration
     type: bool
-    default: 0
+    default: false
   ns_basetheme.website.settings.integration_code_head:
     label: 'Code into <head>'
     category: Nsbasetheme.settings.integration.custom_integration
@@ -256,9 +247,9 @@ settings:
     label: 'Enable Body Code'
     category: Nsbasetheme.settings.integration.custom_integration
     type: bool
-    default: 0
+    default: false
   ns_basetheme.website.settings.integration_code_body:
-    label: 'Code before <body>'
+    label: 'Code before </body>'
     category: Nsbasetheme.settings.integration.custom_integration
     type: text
-    default: ''    
+    default: ''
