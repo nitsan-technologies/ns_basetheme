@@ -6,10 +6,12 @@ namespace NITSAN\NsBasetheme;
 
 use NITSAN\NsLicense\Service\LicenseService;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Log\LogManager;
 use TYPO3\CMS\Core\Package\PackageManager;
+use TYPO3\CMS\Core\Settings\Type\StringType;
 use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Site\SiteSettingsService;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -119,13 +121,94 @@ class Setup
  */
 readonly class CachingSiteSettingsService extends SiteSettingsService
 {
+    /**
+     * Site Settings are exported as TypoScript constants. Raw newlines in a
+     * value break the whole constants tree (and can surface as missing logo etc.).
+     *
+     * @var list<string>
+     */
+    private const MULTILINE_SAFE_SETTING_KEYS = [
+        'ns_basetheme.website.settings.integration_custom_css',
+        'ns_basetheme.website.settings.integration_code_head',
+        'ns_basetheme.website.settings.integration_code_body',
+        'ns_basetheme.website.settings.seo_meta_description',
+        'ns_basetheme.website.settings.maintenance_message',
+    ];
+
     public function writeSettings(Site $site, array $settings): void
     {
+        foreach (self::MULTILINE_SAFE_SETTING_KEYS as $key) {
+            if (isset($settings[$key]) && is_string($settings[$key])) {
+                $settings[$key] = str_replace(["\r\n", "\r", "\n"], ' ', $settings[$key]);
+            }
+        }
         parent::writeSettings($site, $settings);
         try {
             GeneralUtility::makeInstance(CacheManager::class)->flushCachesInGroup('pages');
         } catch (\Throwable) {
             // Cache may be unavailable during early bootstrap / install tool.
         }
+    }
+}
+
+/**
+ * Site Settings type that renders a multiline textarea in the settings editor.
+ * Core type "text" still uses the single-line string.js widget in TYPO3 14.3.
+ * Kept in Setup.php (no extra class/JS/import-map files). The ES module is
+ * written to typo3temp on demand; getJavaScriptModule() returns that public path
+ * so the settings editor can import() it without Configuration/JavaScriptModules.php.
+ */
+#[AsTaggedItem(index: 'textarea')]
+readonly class TextareaSettingsType extends StringType
+{
+    private const MODULE_RELATIVE = 'typo3temp/assets/ns_basetheme/TextareaSettingsType.js';
+
+    /**
+     * Lit custom element used by the Site Settings editor (same behaviour as Core string.js,
+     * but with a <textarea> instead of <input type="text">).
+     */
+    private const MODULE_SOURCE = <<<'JS'
+import { html as s, nothing as m } from 'lit';
+import { property as f, customElement as d } from 'lit/decorators.js';
+import { live as p } from 'lit/directives/live.js';
+import { BaseElement as $ } from '@typo3/backend/settings/type/base.js';
+var c = function (i, e, t, o) {
+  var r = arguments.length,
+    n = r < 3 ? e : o === null ? (o = Object.getOwnPropertyDescriptor(e, t)) : o,
+    l;
+  if (typeof Reflect == 'object' && typeof Reflect.decorate == 'function') {
+    n = Reflect.decorate(i, e, t, o);
+  } else {
+    for (var h = i.length - 1; h >= 0; h--) {
+      (l = i[h]) && (n = (r < 3 ? l(n) : r > 3 ? l(e, t, n) : l(e, t)) || n);
+    }
+  }
+  return r > 3 && n && Object.defineProperty(e, t, n), n;
+};
+const u = 'typo3-backend-settings-type-textarea';
+let a = class extends $ {
+  handleChange(e) {
+    const t = e.target;
+    t.reportValidity() && (this.value = t.value);
+  }
+  render() {
+    return s`<textarea id=${this.formid} class="form-control font-monospace" rows="8" ?readonly=${this.readonly} .value=${p(this.value)} minlength=${this.options.min ?? m} maxlength=${this.options.max ?? m} @change=${this.handleChange}></textarea>`;
+  }
+};
+c([f({ type: String })], a.prototype, 'value', void 0);
+a = c([d(u)], a);
+export { a as TextareaTypeElement, u as componentName };
+JS;
+
+    public function getJavaScriptModule(): string
+    {
+        $absolute = Environment::getPublicPath() . '/' . self::MODULE_RELATIVE;
+        if (!is_file($absolute) || (string)file_get_contents($absolute) !== self::MODULE_SOURCE) {
+            GeneralUtility::mkdir_deep(dirname($absolute));
+            GeneralUtility::writeFile($absolute, self::MODULE_SOURCE, true);
+        }
+
+        // Rooted path: browser import() works without an extension import-map entry.
+        return '/' . self::MODULE_RELATIVE . '?' . substr(sha1(self::MODULE_SOURCE), 0, 8);
     }
 }

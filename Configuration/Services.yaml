@@ -6,9 +6,19 @@ services:
 
   NITSAN\NsBasetheme\:
     resource: '../Classes/*'
+    exclude: '../Classes/Setup.php'
 
   # Public: still created via GeneralUtility::makeInstance() from TCA Overrides.
   NITSAN\NsBasetheme\NsBasethemeUtility:
+    public: true
+    tags:
+      - name: event.listener
+        identifier: 'ns-basetheme/flexform-elements-wizard'
+        event: TYPO3\CMS\Backend\Controller\Event\ModifyNewContentElementWizardItemsEvent
+        method: addFlexFormElementsToWizard
+
+  # Public: PageRenderer render-preProcess resolves Minifier via makeInstance.
+  NITSAN\NsBasetheme\Minifier:
     public: true
 
   NITSAN\NsBasetheme\Setup:
@@ -17,6 +27,12 @@ services:
         identifier: 'ns-basetheme-after'
         method: 'executeOnSignalAfter'
         event: TYPO3\CMS\Extensionmanager\Event\AfterExtensionSiteFilesHaveBeenImportedEvent
+
+  # Loaded via classmap (Setup.php); multiline Site Settings widget for type: textarea.
+  NITSAN\NsBasetheme\TextareaSettingsType:
+    tags:
+      - name: settings.type
+        index: textarea
 
   NITSAN\NsBasetheme\Backend\BackendCssLayout:
     tags:
@@ -40,23 +56,27 @@ services:
 
   NITSAN\NsBasetheme\EventListener\AssetRendererEventListener:
     tags:
-      -   name: event.listener
-          identifier: 'ext-min-css'
-          event: TYPO3\CMS\Core\Page\Event\BeforeStylesheetsRenderingEvent
-          method: beforeStyleSheetsRendering
-      -   name: event.listener
-          identifier: 'ext-min-js'
-          event: TYPO3\CMS\Core\Page\Event\BeforeJavaScriptsRenderingEvent
-          method: beforeJavaScriptsRendering
+      - name: event.listener
+        identifier: 'ext-min-css'
+        event: TYPO3\CMS\Core\Page\Event\BeforeStylesheetsRenderingEvent
+        method: beforeStyleSheetsRendering
+      - name: event.listener
+        identifier: 'ext-min-js'
+        event: TYPO3\CMS\Core\Page\Event\BeforeJavaScriptsRenderingEvent
+        method: beforeJavaScriptsRendering
+      - name: event.listener
+        identifier: 'ns-basetheme/minify-library-missing'
+        event: TYPO3\CMS\Backend\Controller\Event\ModifyGenericBackendMessagesEvent
+        method: notifyMissingMinifyLibrary
 
   NITSAN\NsBasetheme\EventListener\TinysourceEventListener:
     tags:
-      -   name: event.listener
-          identifier: 'ext-min-tinysource'
-          event: TYPO3\CMS\Frontend\Event\AfterCacheableContentIsGeneratedEvent
+      - name: event.listener
+        identifier: 'ext-min-tinysource'
+        event: TYPO3\CMS\Frontend\Event\AfterCacheableContentIsGeneratedEvent
 
   NITSAN\NsBasetheme\EventListener\PackageActivationSiteImportListener:
     tags:
-      -   name: event.listener
-          identifier: 'ext-activated'
-          event: TYPO3\CMS\Core\Package\Event\AfterPackageActivationEvent
+      - name: event.listener
+        identifier: 'ext-activated'
+        event: TYPO3\CMS\Core\Package\Event\AfterPackageActivationEvent

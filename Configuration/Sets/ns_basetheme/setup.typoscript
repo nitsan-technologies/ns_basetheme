@@ -25,12 +25,26 @@ page {
 ### Opt out of ns_basetheme Bootstrap (child themes) ####
 #########################################################
 
-# Default remains loaded via TypoScript/Page when that stack is used.
-# Site Sets sites that need Bootstrap from basetheme keep load_bootstrap=true (default).
+# Opt-in for Site Set stack: default true in settings.definitions.yaml.
+# Child themes that ship Bootstrap set load_bootstrap=false (e.g. Agency Site Set).
+[site("settings") && site("settings").get("ns_basetheme.website.settings.load_bootstrap") != false]
+page {
+    includeCSS.10 = EXT:ns_basetheme/Resources/Public/Vendor/bootstrap/css/bootstrap.min.css
+    includeJSFooter.20 = EXT:ns_basetheme/Resources/Public/Vendor/bootstrap/js/bootstrap.bundle.min.js
+}
+[global]
+
 ["{$ns_basetheme.website.settings.load_bootstrap}" == 1 || "{$ns_basetheme.website.settings.load_bootstrap}" == true]
 page {
     includeCSS.10 = EXT:ns_basetheme/Resources/Public/Vendor/bootstrap/css/bootstrap.min.css
     includeJSFooter.20 = EXT:ns_basetheme/Resources/Public/Vendor/bootstrap/js/bootstrap.bundle.min.js
+}
+[global]
+
+[site("settings") && site("settings").get("ns_basetheme.website.settings.load_bootstrap") == false]
+page {
+    includeCSS.10 >
+    includeJSFooter.20 >
 }
 [global]
 
@@ -111,7 +125,7 @@ ajaxData {
 ### Disable Responsive Behaviour ###
 ####################################
 
-["{$ns_basetheme.website.settings.integration_responsive_layout}" == false]
+["{$ns_basetheme.website.settings.integration_responsive_layout}" == 0 || "{$ns_basetheme.website.settings.integration_responsive_layout}" == false]
     page.meta.viewport >
 [global]
 
@@ -119,7 +133,7 @@ ajaxData {
 ### Enable Debugging ###
 ########################
 
-["{$ns_basetheme.website.settings.integration_admpanel}" == true]
+["{$ns_basetheme.website.settings.integration_admpanel}" == 1 || "{$ns_basetheme.website.settings.integration_admpanel}" == true]
     config.admPanel = 1
 [global]
 
@@ -127,7 +141,8 @@ ajaxData {
 ### Seo meta description ###
 ############################
 
-["{$ns_basetheme.website.settings.seo_meta_description}"]
+# Use site().get() so quotes in the value cannot break the TypoScript condition.
+[site("settings") && site("settings").get("ns_basetheme.website.settings.seo_meta_description")]
     page {
         meta {
             description.if.isFalse.field = description
@@ -140,7 +155,7 @@ ajaxData {
 ### Seo meta keywords ###
 ############################
 
-["{$ns_basetheme.website.settings.seo_meta_keywords}"]
+[site("settings") && site("settings").get("ns_basetheme.website.settings.seo_meta_keywords")]
     page {
         meta {
             keywords.if.isFalse.field = keywords
@@ -153,7 +168,7 @@ ajaxData {
 ### Seo meta Robots ########
 ############################
 
-["{$ns_basetheme.website.settings.seo_robots_default}"]
+[site("settings") && site("settings").get("ns_basetheme.website.settings.seo_robots_default")]
     page {
         meta {
             robots.if.isFalse.field = robots
@@ -166,7 +181,7 @@ ajaxData {
 ### Page title prefix and/or suffix #####
 #########################################
 
-["{$ns_basetheme.website.settings.seo_title_prefix}" || "{$ns_basetheme.website.settings.seo_title_sufix}"]
+[site("settings") && (site("settings").get("ns_basetheme.website.settings.seo_title_prefix") || site("settings").get("ns_basetheme.website.settings.seo_title_sufix"))]
     config.noPageTitle = 2
     page {
         headerData.5 = COA
@@ -174,12 +189,15 @@ ajaxData {
             10 = TEXT
             10.value = {$ns_basetheme.website.settings.seo_title_prefix}
             10.required = 1
+            10.htmlSpecialChars = 1
             10.noTrimWrap = || - |
             20 = TEXT
             20.field = title
+            20.htmlSpecialChars = 1
             30 = TEXT
             30.value = {$ns_basetheme.website.settings.seo_title_sufix}
             30.required = 1
+            30.htmlSpecialChars = 1
             30.noTrimWrap = | - ||
             stdWrap.wrap = <title>|</title>
         }
@@ -190,7 +208,7 @@ ajaxData {
 ### Custom CSS (only if set) #######
 ####################################
 
-["{$ns_basetheme.website.settings.integration_custom_css}"]
+[site("settings") && site("settings").get("ns_basetheme.website.settings.integration_custom_css")]
 page.headerData {
     9902 = TEXT
     9902.value = <style>{$ns_basetheme.website.settings.integration_custom_css}</style>
@@ -201,7 +219,7 @@ page.headerData {
 ### <head> Code ###
 ###################
 
-["{$ns_basetheme.website.settings.integration_enable_head}" == true]
+["{$ns_basetheme.website.settings.integration_enable_head}" == 1 || "{$ns_basetheme.website.settings.integration_enable_head}" == true]
     page.headerData {
         9903 = TEXT
         9903.value = {$ns_basetheme.website.settings.integration_code_head}
@@ -212,7 +230,7 @@ page.headerData {
 ### <body> Code ###
 ###################
 
-["{$ns_basetheme.website.settings.integration_enable_body}" == true]
+["{$ns_basetheme.website.settings.integration_enable_body}" == 1 || "{$ns_basetheme.website.settings.integration_enable_body}" == true]
     page.footerData {
         9904 = TEXT
         9904.value = {$ns_basetheme.website.settings.integration_code_body}
@@ -223,7 +241,7 @@ page.headerData {
 ### Maintenance Mode ###
 ########################
 
-["{$ns_basetheme.website.settings.maintenance_mode}" == true]
+["{$ns_basetheme.website.settings.maintenance_mode}" == 1 || "{$ns_basetheme.website.settings.maintenance_mode}" == true]
 
     # Remove main PAGE Object
     page >
@@ -326,5 +344,6 @@ plugin.ns_basetheme.tinysource {
 [global]
 
 # Note: config.compress*/concatenate* were removed in TYPO3 v14 (Breaking #108055).
-# Theme option compress_cssjs bridges to AssetCollector minify via AssetRendererEventListener
-# when matthiasmullie/minify is installed. Extension Settings assetCollector.* can override per type.
+# Theme option compress_cssjs + Extension Settings Minify: AssetCollector via
+# AssetRendererEventListener and page.includeCSS/JS via PageRenderer render-preProcess
+# (Minifier::pageRendererPreProcess). Requires matthiasmullie/minify; BE warns if missing.

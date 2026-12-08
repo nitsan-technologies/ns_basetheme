@@ -38,7 +38,8 @@ config {
 
     # Site Optimization
     # Note: config.compress*/concatenate* were removed in TYPO3 v14 (Breaking #108055).
-    # Optional AssetCollector minify is gated via Extension Settings (assetCollector.*), default off.
+    # Optional minify (AssetCollector + page.includeCSS/JS) is gated via Theme Option
+    # compress_cssjs / Extension Settings assetCollector.*, default off. Needs matthiasmullie/minify.
     moveJsFromHeaderToFooter = 1
 }
 

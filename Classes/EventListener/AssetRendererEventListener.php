@@ -11,25 +11,26 @@ namespace NITSAN\NsBasetheme\EventListener;
  *  |     2023-2024 Joel Mai <mai@iwkoeln.de>
  */
 use NITSAN\NsBasetheme\Minifier;
-use Psr\Http\Message\ServerRequestInterface;
-use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
+use TYPO3\CMS\Backend\Controller\Event\ModifyGenericBackendMessagesEvent;
+use TYPO3\CMS\Core\Context\Context;
+use TYPO3\CMS\Core\Messaging\FlashMessage;
 use TYPO3\CMS\Core\Page\Event\AbstractBeforeAssetRenderingEvent;
 use TYPO3\CMS\Core\Page\Event\BeforeJavaScriptsRenderingEvent;
 use TYPO3\CMS\Core\Page\Event\BeforeStylesheetsRenderingEvent;
-use TYPO3\CMS\Core\Site\Entity\Site;
+use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 class AssetRendererEventListener
 {
     public function __construct(
         private readonly Minifier $minifier,
-        private readonly ExtensionConfiguration $extensionConfiguration,
+        private readonly Context $context,
     ) {}
 
     public function beforeStyleSheetsRendering(BeforeStylesheetsRenderingEvent $event): void
     {
-        $compressFile = $this->isCompressionEnabled('compressCss');
-        $compressInline = $this->isCompressionEnabled('compressInlineCss');
+        $compressFile = $this->minifier->shouldMinifyStylesheets();
+        $compressInline = $this->minifier->shouldMinifyInlineStylesheets();
         if ((!$event->isInline() && !$compressFile) || ($event->isInline() && !$compressInline)) {
             return;
         }
@@ -67,8 +68,8 @@ class AssetRendererEventListener
 
     public function beforeJavaScriptsRendering(BeforeJavaScriptsRenderingEvent $event): void
     {
-        $compressFile = $this->isCompressionEnabled('compressJs');
-        $compressInline = $this->isCompressionEnabled('compressInlineJs');
+        $compressFile = $this->minifier->shouldMinifyJavaScripts();
+        $compressInline = $this->minifier->shouldMinifyInlineJavaScripts();
         if ((!$event->isInline() && !$compressFile) || ($event->isInline() && !$compressInline)) {
             return;
         }
@@ -104,6 +105,31 @@ class AssetRendererEventListener
     }
 
     /**
+     * Warns admins when compress/minify toggles are on but matthiasmullie/minify is missing.
+     */
+    public function notifyMissingMinifyLibrary(ModifyGenericBackendMessagesEvent $event): void
+    {
+        if (!$this->context->getAspect('backend.user')->isAdmin()) {
+            return;
+        }
+        if (!$this->minifier->isAnyToggleEnabled()) {
+            return;
+        }
+        if ($this->minifier->isLibraryAvailable()) {
+            return;
+        }
+
+        $event->addMessage(new FlashMessage(
+            'ns_basetheme Compress/Minify is enabled, but Composer package matthiasmullie/minify is not installed. '
+            . 'CSS/JS will stay uncompressed until you run: composer require matthiasmullie/minify. '
+            . 'Disable the Theme Option "Compress & Minify CSS/JS" and Extension Settings → Minify toggles to clear this notice.',
+            'ns_basetheme: minify library missing',
+            ContextualFeedbackSeverity::WARNING,
+            false
+        ));
+    }
+
+    /**
      * Converts given assets to Minifier array. Also removes file paths from instruction set, which are not existing.
      *
      * @param array $sources
@@ -133,54 +159,5 @@ class AssetRendererEventListener
             }
         }
         return $assets;
-    }
-
-    /**
-     * Extension Settings assetCollector.* take precedence when enabled.
-     * Theme Option compress_cssjs enables all types when matthiasmullie/minify is available.
-     * Default remains off — no FE change until a toggle is explicitly enabled.
-     */
-    private function isCompressionEnabled(string $assetCollectorKey): bool
-    {
-        $assetCollectorConf = $this->getAssetCollectorConfiguration();
-        if (!empty($assetCollectorConf[$assetCollectorKey])) {
-            return true;
-        }
-
-        if (!$this->isSiteCompressCssJsEnabled()) {
-            return false;
-        }
-
-        return class_exists(\MatthiasMullie\Minify\CSS::class)
-            && class_exists(\MatthiasMullie\Minify\JS::class);
-    }
-
-    private function isSiteCompressCssJsEnabled(): bool
-    {
-        $request = $GLOBALS['TYPO3_REQUEST'] ?? null;
-        if (!$request instanceof ServerRequestInterface) {
-            return false;
-        }
-        $site = $request->getAttribute('site');
-        if (!$site instanceof Site) {
-            return false;
-        }
-        try {
-            return (bool)$site->getSettings()->get('ns_basetheme.website.settings.compress_cssjs', false);
-        } catch (\Throwable) {
-            return false;
-        }
-    }
-
-    private function getAssetCollectorConfiguration(): array
-    {
-        try {
-            $extensionConfiguration = $this->extensionConfiguration->get('ns_basetheme');
-        } catch (\Throwable) {
-            return [];
-        }
-        return is_array($extensionConfiguration['assetCollector'] ?? null)
-            ? $extensionConfiguration['assetCollector']
-            : [];
     }
 }

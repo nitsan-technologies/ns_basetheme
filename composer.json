@@ -32,7 +32,10 @@
     "autoload": {
         "psr-4": {
             "NITSAN\\NsBasetheme\\": "Classes/"
-        }
+        },
+        "classmap": [
+            "Classes/Setup.php"
+        ]
     },
     "autoload-dev": {
         "psr-4": {
