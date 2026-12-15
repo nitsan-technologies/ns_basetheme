@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace NITSAN\NsBasetheme;
 
+use TYPO3\CMS\Backend\Controller\Event\ModifyNewContentElementWizardItemsEvent;
+use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Package\PackageManager;
 use TYPO3\CMS\Core\Page\AssetCollector;
@@ -12,10 +14,84 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 class NsBasethemeUtility
 {
+    public function __construct(
+        private readonly PackageManager $packageManager,
+        private readonly AssetCollector $assetCollector,
+        private readonly ExtensionConfiguration $extensionConfiguration,
+    ) {}
+
+    /**
+     * Whether legacy FlexForm CType registration / wizard items should run.
+     *
+     * Obsolete on v14 Content Block themes without Mask (Agency-style): even if the
+     * Extension Setting is enabled, registration is skipped so FE/BE stay CB-first.
+     * Still honored for EXT:mask setups and for classic FlexForm-only sites (no CB).
+     */
+    public function isLegacyFlexFormRegistrationEnabled(): bool
+    {
+        try {
+            $enabled = (string)($this->extensionConfiguration->get('ns_basetheme')['enable_mask_flexform'] ?? '0') === '1';
+        } catch (\Throwable) {
+            return false;
+        }
+        if (!$enabled) {
+            return false;
+        }
+
+        $maskLoaded = ExtensionManagementUtility::isLoaded('mask');
+        $contentBlocksLoaded = ExtensionManagementUtility::isLoaded('content_blocks');
+
+        // Content Blocks without Mask: setting is legacy/obsolete — no registration.
+        if ($contentBlocksLoaded && !$maskLoaded) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Adds legacy FlexForm custom elements to the new-content wizard when enabled.
+     */
+    public function addFlexFormElementsToWizard(ModifyNewContentElementWizardItemsEvent $event): void
+    {
+        if (!$this->isLegacyFlexFormRegistrationEnabled()) {
+            return;
+        }
+
+        $allComponents = $this->getChildThemeComponents($this->getInstalledChildTheme());
+        if ($allComponents === []) {
+            return;
+        }
+
+        if (!$event->hasWizardItem('extra')) {
+            $event->setWizardItem('extra', [
+                'header' => 'Custom Elements',
+            ]);
+        }
+
+        foreach ($allComponents as $extKey => $components) {
+            foreach ($components as $theComponent) {
+                $title = sprintf('LLL:EXT:%s/Resources/Private/Language/locallang_db.xlf:wizard.%s', $extKey, $theComponent);
+                $event->setWizardItem(
+                    'extra_' . $theComponent,
+                    [
+                        'iconIdentifier' => str_replace('_', '-', $theComponent),
+                        'title' => $title,
+                        'description' => $title . '.desc',
+                        'defaultValues' => [
+                            'CType' => $theComponent,
+                        ],
+                    ],
+                    ['after' => 'extra']
+                );
+            }
+        }
+    }
+
     public function getInstalledChildTheme(): array
     {
         $arrAllExtensions = [];
-        $activePackages = GeneralUtility::makeInstance(PackageManager::class)->getActivePackages();
+        $activePackages = $this->packageManager->getActivePackages();
         foreach ($activePackages as $package) {
             $packageKey = $package->getPackageKey();
             if (str_starts_with($packageKey, 'ns_theme_')) {
@@ -26,6 +102,68 @@ class NsBasethemeUtility
         return $arrAllExtensions;
     }
 
+    /**
+     * Discover FlexForm-based custom elements from ns_basetheme + active ns_theme_* extensions.
+     * Replaces the historical ALL_COMPONENTS constant.
+     *
+     * @param list<string> $arrAllExtensions
+     * @return array<string, list<string>>
+     */
+    public function getChildThemeComponents(array $arrAllExtensions = []): array
+    {
+        if ($arrAllExtensions === []) {
+            $arrAllExtensions = $this->getInstalledChildTheme();
+        }
+
+        $arrAllComponents = [];
+        $baseFlexFormPath = $this->getDirectoryPath('ns_basetheme', 'Configuration/FlexForms');
+        if (is_dir($baseFlexFormPath)) {
+            $scanned = scandir($baseFlexFormPath);
+            if (is_array($scanned)) {
+                $arrAllComponents['ns_basetheme'] = $scanned;
+            }
+        }
+
+        foreach ($arrAllExtensions as $extKey) {
+            if (!str_starts_with($extKey, 'ns_theme_')) {
+                continue;
+            }
+            $directoryPath = $this->getDirectoryPath($extKey, 'Configuration/FlexForms');
+            if (!is_dir($directoryPath)) {
+                continue;
+            }
+            $scanned = scandir($directoryPath);
+            if (is_array($scanned)) {
+                $arrAllComponents[$extKey] = $scanned;
+            }
+        }
+
+        // Keep EXT:ns_theme_extend last (historical merge order).
+        if (array_key_exists('ns_theme_extend', $arrAllComponents)) {
+            $themeExtend = $arrAllComponents['ns_theme_extend'];
+            unset($arrAllComponents['ns_theme_extend']);
+            $arrAllComponents['ns_theme_extend'] = $themeExtend;
+        }
+
+        $allComponents = [];
+        foreach ($arrAllComponents as $extKey => $extValue) {
+            if (!is_array($extValue)) {
+                continue;
+            }
+            foreach ($extValue as $value) {
+                if ($value === '.' || $value === '..' || !str_contains((string)$value, '.xml')) {
+                    continue;
+                }
+                $theComponentName = str_replace('.xml', '', (string)$value);
+                if ($theComponentName !== '') {
+                    $allComponents[$extKey][] = $theComponentName;
+                }
+            }
+        }
+
+        return $allComponents;
+    }
+
     public function setupBackendPreviewCssJs(array $arrAllExtensions, string $siteRoot): void
     {
         if ($arrAllExtensions === []) {
@@ -33,7 +171,7 @@ class NsBasethemeUtility
         }
 
         $basethemeKey = 'ns_basetheme';
-        $renderer = GeneralUtility::makeInstance(AssetCollector::class);
+        $renderer = $this->assetCollector;
 
         foreach ($arrAllExtensions as $extKey) {
             $rExtkey = $extKey;
@@ -73,11 +211,18 @@ class NsBasethemeUtility
         }
     }
 
-    public function prepareWizardPageTSConfig(array $allComponents): string
+    /**
+     * @param array<string, array<int, string>> $allComponents
+     * @param bool $skipContentBlockEquivalents When false, all FlexForm components are listed
+     *                                          (used when enable_mask_flexform explicitly enables them).
+     */
+    public function prepareWizardPageTSConfig(array $allComponents, bool $skipContentBlockEquivalents = true): string
     {
         $collectComponent = '';
         $listComponent = '';
-        $contentBlockIdentifiers = $this->getContentBlockIdentifiers($allComponents);
+        $contentBlockIdentifiers = $skipContentBlockEquivalents
+            ? $this->getContentBlockIdentifiers($allComponents)
+            : [];
 
         foreach ($allComponents as $extKey => $extValue) {
             if (!is_array($extValue) || $extValue === []) {
@@ -133,10 +278,14 @@ class NsBasethemeUtility
     }
 
     /**
+     * FlexForm component names that already have a Content Block equivalent.
+     * Used so Content Blocks stay the v14 source of truth unless the toggle
+     * explicitly re-enables legacy FlexForm CTypes.
+     *
      * @param array<string, array<int, string>> $allComponents
      * @return list<string>
      */
-    protected function getContentBlockIdentifiers(array $allComponents): array
+    public function getContentBlockIdentifiers(array $allComponents): array
     {
         $contentBlockIdentifiers = [];
         try {
@@ -150,20 +299,28 @@ class NsBasethemeUtility
 
         foreach ($allComponents as $extKey => $extValue) {
             foreach ($extValue as $theComponent) {
-                $contentBlockConfigPath = GeneralUtility::getFileAbsFileName(
-                    'EXT:' . $extKey . '/ContentBlocks/ContentElements/' . $theComponent . '/config.yaml'
-                );
-                if ($contentBlockConfigPath && file_exists($contentBlockConfigPath)) {
-                    $configContent = (string)file_get_contents($contentBlockConfigPath);
-                    if (preg_match('/identifier:\s*([a-zA-Z0-9_]+)/', $configContent, $matches)) {
-                        $contentBlockIdentifiers[] = $matches[1];
-                    } else {
-                        $contentBlockIdentifiers[] = $theComponent;
+                $candidates = [
+                    (string)$theComponent,
+                    str_replace('_', '-', (string)$theComponent),
+                ];
+                foreach (array_unique($candidates) as $folderName) {
+                    $contentBlockConfigPath = GeneralUtility::getFileAbsFileName(
+                        'EXT:' . $extKey . '/ContentBlocks/ContentElements/' . $folderName . '/config.yaml'
+                    );
+                    if (!$contentBlockConfigPath || !file_exists($contentBlockConfigPath)) {
+                        continue;
                     }
+                    // Skip the FlexForm component name itself when a CB folder exists.
+                    $contentBlockIdentifiers[] = (string)$theComponent;
+                    $configContent = (string)file_get_contents($contentBlockConfigPath);
+                    if (preg_match('/^typeName:\s*([a-zA-Z0-9_]+)/m', $configContent, $matches)) {
+                        $contentBlockIdentifiers[] = $matches[1];
+                    }
+                    break;
                 }
             }
         }
 
-        return $contentBlockIdentifiers;
+        return array_values(array_unique($contentBlockIdentifiers));
     }
 }

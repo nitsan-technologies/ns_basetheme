@@ -12,26 +12,147 @@ namespace NITSAN\NsBasetheme;
  */
 use MatthiasMullie\Minify;
 use NITSAN\NsBasetheme\Helper\ResourceCompressorPath;
+use Psr\Http\Message\ServerRequestInterface;
+use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Core\Environment;
+use TYPO3\CMS\Core\Site\Entity\Site;
+use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 /**
  * Minifier for JS and CSS
  * using "matthiasmullie/minify" library
+ *
+ * Also resolves Theme Option + Extension Settings minify toggles
+ * (defaults stay off; library remains optional via Composer suggest).
  */
 class Minifier
 {
     public const TYPE_STYLESHEET = 'CSS';
     public const TYPE_JAVASCRIPT = 'JS';
 
-    protected ResourceCompressorPath $resourceCompressor;
+    public function __construct(
+        private readonly ResourceCompressorPath $resourceCompressor,
+        private readonly ExtensionConfiguration $extensionConfiguration,
+    ) {}
+
+    public function isLibraryAvailable(): bool
+    {
+        return class_exists(\MatthiasMullie\Minify\CSS::class)
+            && class_exists(\MatthiasMullie\Minify\JS::class);
+    }
+
+    public function isAnyToggleEnabled(): bool
+    {
+        return $this->isSiteCompressCssJsEnabled()
+            || $this->isCompressCssJsEnabledOnAnySite()
+            || $this->isExtensionToggleEnabled('compressCss')
+            || $this->isExtensionToggleEnabled('compressInlineCss')
+            || $this->isExtensionToggleEnabled('compressJs')
+            || $this->isExtensionToggleEnabled('compressInlineJs');
+    }
 
     /**
-     * Minifier constructor
+     * Stylesheets from AssetCollector and page.includeCSS / cssLibs.
      */
-    public function __construct()
+    public function shouldMinifyStylesheets(): bool
     {
-        $this->resourceCompressor = GeneralUtility::makeInstance(ResourceCompressorPath::class);
+        if (!$this->isLibraryAvailable()) {
+            return false;
+        }
+        if ($this->isExtensionToggleEnabled('compressCss')) {
+            return true;
+        }
+        return $this->isSiteCompressCssJsEnabled();
+    }
+
+    /**
+     * JavaScript from AssetCollector and page.includeJS* / jsLibs.
+     */
+    public function shouldMinifyJavaScripts(): bool
+    {
+        if (!$this->isLibraryAvailable()) {
+            return false;
+        }
+        if ($this->isExtensionToggleEnabled('compressJs')) {
+            return true;
+        }
+        return $this->isSiteCompressCssJsEnabled();
+    }
+
+    public function shouldMinifyInlineStylesheets(): bool
+    {
+        if (!$this->isLibraryAvailable()) {
+            return false;
+        }
+        if ($this->isExtensionToggleEnabled('compressInlineCss')) {
+            return true;
+        }
+        return $this->isSiteCompressCssJsEnabled();
+    }
+
+    public function shouldMinifyInlineJavaScripts(): bool
+    {
+        if (!$this->isLibraryAvailable()) {
+            return false;
+        }
+        if ($this->isExtensionToggleEnabled('compressInlineJs')) {
+            return true;
+        }
+        return $this->isSiteCompressCssJsEnabled();
+    }
+
+    /**
+     * PageRenderer render-preProcess: minify page.includeCSS / includeJS* when toggles are on.
+     * Core FE compress handlers were removed in v14 (Breaking #108055); this replaces that path.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function pageRendererPreProcess(array &$params, mixed $ref = null): void
+    {
+        if ($this->shouldMinifyStylesheets()) {
+            if (!empty($params['cssLibs']) && is_array($params['cssLibs'])) {
+                $params['cssLibs'] = $this->minifyPageRendererFiles($params['cssLibs'], self::TYPE_STYLESHEET);
+            }
+            if (!empty($params['cssFiles']) && is_array($params['cssFiles'])) {
+                $params['cssFiles'] = $this->minifyPageRendererFiles($params['cssFiles'], self::TYPE_STYLESHEET);
+            }
+        }
+        if ($this->shouldMinifyJavaScripts()) {
+            if (!empty($params['jsLibs']) && is_array($params['jsLibs'])) {
+                $params['jsLibs'] = $this->minifyPageRendererFiles($params['jsLibs'], self::TYPE_JAVASCRIPT);
+            }
+            if (!empty($params['jsFiles']) && is_array($params['jsFiles'])) {
+                $params['jsFiles'] = $this->minifyPageRendererFiles($params['jsFiles'], self::TYPE_JAVASCRIPT);
+            }
+            if (!empty($params['jsFooterFiles']) && is_array($params['jsFooterFiles'])) {
+                $params['jsFooterFiles'] = $this->minifyPageRendererFiles($params['jsFooterFiles'], self::TYPE_JAVASCRIPT);
+            }
+        }
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $files
+     * @return array<string, array<string, mixed>>
+     */
+    private function minifyPageRendererFiles(array $files, string $type): array
+    {
+        $prepared = [];
+        foreach ($files as $key => $config) {
+            if (!is_array($config)) {
+                continue;
+            }
+            $file = (string)($config['file'] ?? '');
+            // Skip already-minified vendor bundles and non-local URLs.
+            if ($file === '' || preg_match('/\.min\.(css|js)(\?|$)/i', $file) || preg_match('#^(https?:)?//#i', $file)) {
+                $prepared[$key] = $config;
+                continue;
+            }
+            $config['compress'] = true;
+            $prepared[$key] = $config;
+        }
+
+        return $this->minifyFiles($prepared, $type, false, true);
     }
 
     /**
@@ -91,7 +212,12 @@ class Minifier
                 }
                 $minifier->add($code);
 
-                $config['code'] = $minifier->minify() . ($isInline ? ';' : '');
+                // Trailing ";" only for inline JS (CSS would become ".rule{…};").
+                $minified = $minifier->minify();
+                if ($isInline && $type === self::TYPE_JAVASCRIPT) {
+                    $minified .= ';';
+                }
+                $config['code'] = $minified;
                 $config['compress'] = false;
                 $filesAfterCompression[$key] = $config;
                 continue;
@@ -147,6 +273,61 @@ class Minifier
         return $filesAfterCompression;
     }
 
+    private function isExtensionToggleEnabled(string $assetCollectorKey): bool
+    {
+        $conf = $this->getAssetCollectorConfiguration();
+        return !empty($conf[$assetCollectorKey]);
+    }
+
+    private function isSiteCompressCssJsEnabled(): bool
+    {
+        $request = $GLOBALS['TYPO3_REQUEST'] ?? null;
+        if (!$request instanceof ServerRequestInterface) {
+            return false;
+        }
+        $site = $request->getAttribute('site');
+        if (!$site instanceof Site) {
+            return false;
+        }
+        try {
+            return (bool)$site->getSettings()->get('ns_basetheme.website.settings.compress_cssjs', false);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Backend / CLI: Theme Option may be on for a site even when the request has no site attribute.
+     */
+    private function isCompressCssJsEnabledOnAnySite(): bool
+    {
+        try {
+            foreach (GeneralUtility::makeInstance(SiteFinder::class)->getAllSites() as $site) {
+                if ((bool)$site->getSettings()->get('ns_basetheme.website.settings.compress_cssjs', false)) {
+                    return true;
+                }
+            }
+        } catch (\Throwable) {
+            return false;
+        }
+        return false;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function getAssetCollectorConfiguration(): array
+    {
+        try {
+            $extensionConfiguration = $this->extensionConfiguration->get('ns_basetheme');
+        } catch (\Throwable) {
+            return [];
+        }
+        return is_array($extensionConfiguration['assetCollector'] ?? null)
+            ? $extensionConfiguration['assetCollector']
+            : [];
+    }
+
     private function getSitePath(): string
     {
         return Environment::getPublicPath() . DIRECTORY_SEPARATOR;
@@ -154,9 +335,10 @@ class Minifier
 
     private function generateTargetFilename(string $filepath, bool $isAssetCollector): string
     {
-        $compressorPath = (string) $this->resourceCompressor;
-        if (!is_dir($this->getSitePath() . $compressorPath)) {
-            GeneralUtility::mkdir($this->getSitePath() . $compressorPath);
+        $compressorPath = $this->resolveCompressorRelativePath();
+        $absoluteCompressorDir = $this->getSitePath() . $compressorPath;
+        if (!is_dir($absoluteCompressorDir)) {
+            GeneralUtility::mkdir_deep($absoluteCompressorDir);
         }
         $pathInfo = pathinfo($filepath);
         $pathInfoFilename = $pathInfo['filename'];
@@ -165,6 +347,24 @@ class Minifier
         }
 
         return $compressorPath . $pathInfoFilename . '-min.' . $pathInfo['extension'];
+    }
+
+    /**
+     * Ensures a public-relative directory (defensive if an absolute path is ever injected).
+     */
+    private function resolveCompressorRelativePath(): string
+    {
+        $compressorPath = str_replace('\\', '/', (string)$this->resourceCompressor);
+        $publicPath = rtrim(str_replace('\\', '/', Environment::getPublicPath()), '/') . '/';
+        if (str_starts_with($compressorPath, $publicPath)) {
+            $compressorPath = substr($compressorPath, strlen($publicPath));
+        }
+        $compressorPath = ltrim($compressorPath, '/');
+        if ($compressorPath === '') {
+            $compressorPath = 'typo3temp/assets/';
+        }
+
+        return rtrim($compressorPath, '/') . '/';
     }
 
     /**

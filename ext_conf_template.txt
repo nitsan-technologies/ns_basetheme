@@ -1,14 +1,14 @@
-# cat=basic; type=boolean; label=Enable to use Mask and Flexform-based Elements
+# cat=basic; type=boolean; label=LEGACY – Enable Mask/FlexForm elements: For EXT:mask or classic FlexForm-only sites this registers FlexForm CTypes. On v14 Content Block themes without Mask, FlexForm registration stays off (obsolete) but enabling still injects <meta name="ns-basetheme-enable-mask-flexform"> so FE HTML differs for 0 vs 1. Default off.
 enable_mask_flexform = 0
 
-# cat=minify; type=boolean; label=Compress CSS (AssetCollector): Minify CSS registered via AssetCollector. Default off — does not change FE until enabled.
+# cat=Minify; type=boolean; label=Compress CSS: Minify page.includeCSS and AssetCollector CSS. Requires Composer package matthiasmullie/minify (BE warns if missing). Default off. Already-*.min.css files are skipped.
 assetCollector.compressCss = 0
 
-# cat=minify; type=boolean; label=Compress inline CSS (AssetCollector)
+# cat=Minify; type=boolean; label=Compress inline CSS: Minify AssetCollector inline CSS. Requires matthiasmullie/minify. Default off.
 assetCollector.compressInlineCss = 0
 
-# cat=minify; type=boolean; label=Compress JS (AssetCollector): Minify JS registered via AssetCollector. Default off — does not change FE until enabled.
+# cat=Minify; type=boolean; label=Compress JS: Minify page.includeJS* and AssetCollector JS. Requires matthiasmullie/minify (BE warns if missing). Default off. Already-*.min.js files are skipped.
 assetCollector.compressJs = 0
 
-# cat=minify; type=boolean; label=Compress inline JS (AssetCollector)
+# cat=Minify; type=boolean; label=Compress inline JS: Minify AssetCollector inline JS. Requires matthiasmullie/minify. Default off.
 assetCollector.compressInlineJs = 0

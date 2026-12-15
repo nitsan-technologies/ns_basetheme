@@ -11,24 +11,27 @@ namespace NITSAN\NsBasetheme\EventListener;
  *  |     2023-2024 Joel Mai <mai@iwkoeln.de>
  */
 use NITSAN\NsBasetheme\Minifier;
-use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
+use TYPO3\CMS\Backend\Controller\Event\ModifyGenericBackendMessagesEvent;
+use TYPO3\CMS\Core\Context\Context;
+use TYPO3\CMS\Core\Messaging\FlashMessage;
 use TYPO3\CMS\Core\Page\Event\AbstractBeforeAssetRenderingEvent;
 use TYPO3\CMS\Core\Page\Event\BeforeJavaScriptsRenderingEvent;
 use TYPO3\CMS\Core\Page\Event\BeforeStylesheetsRenderingEvent;
+use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 class AssetRendererEventListener
 {
-    public function __construct(private readonly Minifier $minifier)
-    {
-    }
+    public function __construct(
+        private readonly Minifier $minifier,
+        private readonly Context $context,
+    ) {}
 
     public function beforeStyleSheetsRendering(BeforeStylesheetsRenderingEvent $event): void
     {
-        $assetCollectorConf = $this->getAssetCollectorConfiguration();
-        if ((!$event->isInline() && (!isset($assetCollectorConf['compressCss']) || !$assetCollectorConf['compressCss'])) ||
-            ($event->isInline() && (!isset($assetCollectorConf['compressInlineCss']) || !$assetCollectorConf['compressInlineCss']))
-        ) {
+        $compressFile = $this->minifier->shouldMinifyStylesheets();
+        $compressInline = $this->minifier->shouldMinifyInlineStylesheets();
+        if ((!$event->isInline() && !$compressFile) || ($event->isInline() && !$compressInline)) {
             return;
         }
 
@@ -65,10 +68,9 @@ class AssetRendererEventListener
 
     public function beforeJavaScriptsRendering(BeforeJavaScriptsRenderingEvent $event): void
     {
-        $assetCollectorConf = $this->getAssetCollectorConfiguration();
-        if ((!$event->isInline() && (!isset($assetCollectorConf['compressJs']) || !$assetCollectorConf['compressJs'])) ||
-            ($event->isInline() && (!isset($assetCollectorConf['compressInlineJs']) || !$assetCollectorConf['compressInlineJs']))
-        ) {
+        $compressFile = $this->minifier->shouldMinifyJavaScripts();
+        $compressInline = $this->minifier->shouldMinifyInlineJavaScripts();
+        if ((!$event->isInline() && !$compressFile) || ($event->isInline() && !$compressInline)) {
             return;
         }
 
@@ -103,6 +105,31 @@ class AssetRendererEventListener
     }
 
     /**
+     * Warns admins when compress/minify toggles are on but matthiasmullie/minify is missing.
+     */
+    public function notifyMissingMinifyLibrary(ModifyGenericBackendMessagesEvent $event): void
+    {
+        if (!$this->context->getAspect('backend.user')->isAdmin()) {
+            return;
+        }
+        if (!$this->minifier->isAnyToggleEnabled()) {
+            return;
+        }
+        if ($this->minifier->isLibraryAvailable()) {
+            return;
+        }
+
+        $event->addMessage(new FlashMessage(
+            'ns_basetheme Compress/Minify is enabled, but Composer package matthiasmullie/minify is not installed. '
+            . 'CSS/JS will stay uncompressed until you run: composer require matthiasmullie/minify. '
+            . 'Disable the Theme Option "Compress & Minify CSS/JS" and Extension Settings → Minify toggles to clear this notice.',
+            'ns_basetheme: minify library missing',
+            ContextualFeedbackSeverity::WARNING,
+            false
+        ));
+    }
+
+    /**
      * Converts given assets to Minifier array. Also removes file paths from instruction set, which are not existing.
      *
      * @param array $sources
@@ -132,17 +159,5 @@ class AssetRendererEventListener
             }
         }
         return $assets;
-    }
-
-    private function getAssetCollectorConfiguration(): array
-    {
-        try {
-            $extensionConfiguration = GeneralUtility::makeInstance(ExtensionConfiguration::class)->get('ns_basetheme');
-        } catch (\Throwable) {
-            return [];
-        }
-        return is_array($extensionConfiguration['assetCollector'] ?? null)
-            ? $extensionConfiguration['assetCollector']
-            : [];
     }
 }

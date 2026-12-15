@@ -19,13 +19,27 @@
     "license": "MIT",
     "require": {
         "php": ">=8.2 <8.6",
-        "matthiasmullie/minify": "^1.3",
         "nitsan/ns-license": "^14.5",
         "typo3/cms-core": "^14"
+    },
+    "suggest": {
+        "matthiasmullie/minify": "Optional AssetCollector CSS/JS minification (Extension Settings). Required only when compress toggles are enabled."
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.2 || ^12.1",
+        "typo3/testing-framework": "^8.2 || ^9.0"
     },
     "autoload": {
         "psr-4": {
             "NITSAN\\NsBasetheme\\": "Classes/"
+        },
+        "classmap": [
+            "Classes/Setup.php"
+        ]
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "NITSAN\\NsBasetheme\\Tests\\": "Tests/"
         }
     },
     "replace": {
@@ -45,7 +59,7 @@
             "cms-package-dir": "{$vendor-dir}/typo3/cms",
             "web-dir": ".Build/public",
             "extension-key": "ns_basetheme",
-            "version": "14.0.7",
+            "version": "14.0.8",
             "Package": {
                 "providesPackages": {}
             }

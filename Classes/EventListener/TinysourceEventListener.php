@@ -17,12 +17,9 @@ use TYPO3\CMS\Frontend\Event\AfterCacheableContentIsGeneratedEvent;
 // @extensionScannerIgnoreFile
 class TinysourceEventListener
 {
-    private Tinysource $tinysource;
-
-    public function __construct(Tinysource $tinysource)
-    {
-        $this->tinysource = $tinysource;
-    }
+    public function __construct(
+        private readonly Tinysource $tinysource,
+    ) {}
 
     public function __invoke(AfterCacheableContentIsGeneratedEvent $event): void
     {
